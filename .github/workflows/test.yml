@@ -1,0 +1,41 @@
+name: Test
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: python3 fetch_parser.py
+      - run: python3 -m unittest discover -s tests -v
+      - run: python3 check_dashboards.py
+
+  # Starts dev/compose.yml on a file that isn't a save: the reader reports
+  # parse_ok 0, which has to come out at the far end.
+  dev-setup:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Start it
+        run: |
+          mkdir /tmp/saves && echo "not a save" > /tmp/saves/a.sav
+          SAVES=/tmp/saves docker compose -f dev/compose.yml up -d
+      - name: Metrics reach Prometheus and the dashboard is in Grafana
+        run: |
+          for i in $(seq 40); do
+            curl -sG localhost:9090/api/v1/query --data-urlencode query=satisfactory_factory_parse_ok | tee /tmp/q | grep -q '"value"' &&
+              curl -sf localhost:3000/api/dashboards/uid/satisfactory-factory >/dev/null && exit 0
+            sleep 3
+          done
+          cat /tmp/q; SAVES=/tmp/saves docker compose -f dev/compose.yml logs; exit 1
