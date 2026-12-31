@@ -1,0 +1,36 @@
+# The reader, Prometheus and Grafana with the dashboard on it, for trying
+# changes. See CONTRIBUTING.md. Not for a real server: Grafana has no login.
+#
+#   SAVES=/path/to/your/SaveGames docker compose -f dev/compose.yml up
+#
+# then http://localhost:3000
+services:
+  reader:
+    image: python:3.13-slim
+    init: true
+    command: [python3, -u, /repo/dev/reader.py, /saves, /tmp/sat_sav_parse]
+    environment:
+      PYTHONDONTWRITEBYTECODE: "1"
+    volumes:
+      - ..:/repo:ro
+      - ${SAVES:?set SAVES to the folder with your .sav files}:/saves:ro
+
+  prometheus:
+    image: prom/prometheus:v3.17.0
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    ports: ["127.0.0.1:9090:9090"]
+
+  grafana:
+    image: grafana/grafana:13.4.0
+    environment:
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Admin
+      GF_AUTH_DISABLE_LOGIN_FORM: "true"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /dashboards/factory.json
+    volumes:
+      - ./grafana/datasources.yml:/etc/grafana/provisioning/datasources/dev.yml:ro
+      - ./grafana/dashboards.yml:/etc/grafana/provisioning/dashboards/dev.yml:ro
+      - ../dashboards:/dashboards:ro
+    ports: ["127.0.0.1:3000:3000"]
